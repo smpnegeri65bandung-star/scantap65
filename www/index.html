@@ -1,0 +1,141 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+  <title>ABSEN TAP 65 - SCANNER</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; font-family: system-ui, sans-serif; }
+    body {
+      background: #071921; color: #f0f9ff;
+      height: 100vh; display: flex; flex-direction: column;
+      justify-content: space-between; align-items: center;
+      padding: 20px; overflow: hidden; text-align: center;
+    }
+    h1 { color: #67e8f9; font-size: 1.4rem; }
+    .clock { font-size: 3rem; font-weight: 800; color: #67e8f9; margin: 6px 0; }
+    #rfidInput {
+      width: 100%; max-width: 480px; padding: 16px;
+      font-size: 1.3rem; text-align: center; letter-spacing: 3px;
+      background: #051218; border: 2px solid #06b6d4;
+      border-radius: 12px; color: #fff; outline: none;
+    }
+    #banner {
+      width: 100%; max-width: 520px; height: 150px;
+      background: #103443; border: 1px solid #164e63;
+      border-radius: 14px; display: flex; flex-direction: column;
+      justify-content: center; align-items: center; padding: 16px;
+    }
+    #banner.ok { background: rgba(16,185,129,0.2); border-color: #10b981; }
+    #banner.late { background: rgba(245,158,11,0.2); border-color: #f59e0b; }
+    #banner.err { background: rgba(239,68,68,0.2); border-color: #ef4444; }
+    #bTitle { font-size: 1.7rem; font-weight: 800; margin-bottom: 6px; }
+    #bMsg { font-size: 1rem; color: #e2e8f0; }
+    .dev { font-size: 0.78rem; color: #94a3b8; }
+    .dev strong { color: #67e8f9; user-select: all; }
+  </style>
+</head>
+<body>
+  <div>
+    <h1>ABSEN TAP 65 - SMPN 65 BANDUNG</h1>
+    <div id="clock" class="clock">00:00:00</div>
+    <div id="date" style="color:#94a3b8; font-size:0.9rem;"></div>
+  </div>
+
+  <input type="text" id="rfidInput" placeholder="Menunggu Tap Kartu..." autocomplete="off" autofocus>
+
+  <div id="banner">
+    <div id="bTitle" style="color:#67e8f9;">SIAP MEMINDAI</div>
+    <div id="bMsg">Tempelkan kartu RFID pada USB Reader</div>
+  </div>
+
+  <div class="dev">
+    ID Perangkat: <strong id="devId"></strong>
+  </div>
+
+  <script>
+    const API_URL = 'https://script.google.com/macros/s/AKfycbxmQ0fdl5hFBSupCex6oiEToN2pNssZA-1MK1kf91L9pCfpS-4Jhvp55G4v4oTh3Xc/exec'; // Ganti dengan URL /exec Apps Script
+
+    let DEVICE_ID = localStorage.getItem('ABSEN_TAP_65_DEVICE_ID');
+    if (!DEVICE_ID) {
+      DEVICE_ID = 'APK-' + Math.random().toString(36).substring(2, 8).toUpperCase();
+      localStorage.setItem('ABSEN_TAP_65_DEVICE_ID', DEVICE_ID);
+    }
+    document.getElementById('devId').textContent = DEVICE_ID;
+
+    let audioCtx = null;
+    function playTone(freq, ms, delay = 0) {
+      setTimeout(() => {
+        if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+        if (audioCtx.state === 'suspended') audioCtx.resume();
+        const osc = audioCtx.createOscillator();
+        const gain = audioCtx.createGain();
+        osc.type = 'square';
+        osc.frequency.value = freq;
+        gain.gain.value = 0.25;
+        osc.connect(gain); gain.connect(audioCtx.destination);
+        osc.start(); setTimeout(() => osc.stop(), ms);
+      }, delay);
+    }
+    function buzzer(type) {
+      if (type === 'SHORT_1') playTone(1800, 180, 0);
+      else if (type === 'SHORT_2') { playTone(1400, 160, 0); playTone(1400, 160, 240); }
+      else playTone(550, 900, 0);
+    }
+
+    setInterval(() => {
+      const now = new Date();
+      document.getElementById('clock').textContent = now.toLocaleTimeString('id-ID', { hour12: false });
+      document.getElementById('date').textContent = now.toLocaleDateString('id-ID', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
+    }, 1000);
+
+    const input = document.getElementById('rfidInput');
+    const keepFocus = () => { if (!input.disabled) input.focus(); };
+    document.addEventListener('click', keepFocus);
+    window.addEventListener('load', () => setTimeout(keepFocus, 300));
+
+    input.addEventListener('keydown', async (e) => {
+      if (e.key !== 'Enter') return;
+      e.preventDefault();
+      const uid = input.value.trim();
+      input.value = '';
+      if (!uid) return;
+
+      const banner = document.getElementById('banner');
+      const bTitle = document.getElementById('bTitle');
+      const bMsg = document.getElementById('bMsg');
+
+      banner.className = '';
+      bTitle.style.color = '#67e8f9';
+      bTitle.textContent = 'MEMPROSES KARTU...';
+      bMsg.textContent = 'Mohon tunggu, sedang memvalidasi data...';
+      input.disabled = true;
+
+      try {
+        const res = await fetch(API_URL, {
+          method: 'POST',
+          headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+          body: JSON.stringify({ uid, deviceId: DEVICE_ID })
+        });
+        const data = await res.json();
+        buzzer(data.buzzer);
+
+        const ok = (data.status === 'SUCCESS_IN' || data.status === 'SUCCESS_OUT');
+        banner.className = ok ? (data.title === 'TERLAMBAT' ? 'late' : 'ok') : 'err';
+        bTitle.style.color = ok ? (data.title === 'TERLAMBAT' ? '#fbbf24' : '#34d399') : '#f87171';
+        bTitle.textContent = data.title || 'SELESAI';
+        bMsg.textContent = data.message || '';
+      } catch (err) {
+        buzzer('LONG');
+        banner.className = 'err';
+        bTitle.style.color = '#f87171';
+        bTitle.textContent = 'GANGGUAN KONEKSI';
+        bMsg.textContent = 'Periksa jaringan internet perangkat.';
+      } finally {
+        input.disabled = false;
+        keepFocus();
+      }
+    });
+  </script>
+</body>
+</html>
