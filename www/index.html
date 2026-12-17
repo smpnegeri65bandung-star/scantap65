@@ -54,7 +54,7 @@
   </div>
 
   <script>
-    const API_URL = 'MASUKKAN_URL_WEB_APP_ANDA';
+    const API_URL = 'https://script.google.com/macros/s/AKfycbwCfAEhrSyJYKmKBgSVRwZ8cZuKlvp5CmbsRd6MEmAMKtTHY_zWDC6IA4vPFuItqVwY/exec';
 
     let DEVICE_ID = '';
     try {
@@ -123,14 +123,16 @@
       input.disabled = true;
 
       try {
-        const formBody = new URLSearchParams();
-        formBody.append('uid', uid);
-        formBody.append('deviceId', DEVICE_ID);
+        const separator = API_URL.indexOf('?') === -1 ? '?' : '&';
+        const url = API_URL + separator +
+          'uid=' + encodeURIComponent(uid) +
+          '&deviceId=' + encodeURIComponent(DEVICE_ID) +
+          '&_t=' + Date.now();
 
-        const res = await fetch(API_URL, {
-          method: 'POST',
+        const res = await fetch(url, {
+          method: 'GET',
           redirect: 'follow',
-          body: formBody
+          cache: 'no-store'
         });
 
         if (!res.ok) throw new Error('HTTP ' + res.status);
