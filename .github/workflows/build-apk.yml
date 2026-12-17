@@ -38,14 +38,14 @@ jobs:
               folder="${dir%%:*}"
               size="${dir##*:}"
               mkdir -p "android/app/src/main/res/$folder"
-              convert enamlimachklist.png -resize ${size}x${size}^ -gravity center -extent ${size}x${size} "android/app/src/main/res/$folder/ic_launcher.png"
-              convert enamlimachklist.png -resize ${size}x${size}^ -gravity center -extent ${size}x${size} "android/app/src/main/res/$folder/ic_launcher_round.png"
-              convert enamlimachklist.png -resize ${size}x${size}^ -gravity center -extent ${size}x${size} "android/app/src/main/res/$folder/ic_launcher_foreground.png"
+              convert enamlimachklist.png -resize "${size}x${size}^" -gravity center -extent "${size}x${size}" "android/app/src/main/res/$folder/ic_launcher.png"
+              convert enamlimachklist.png -resize "${size}x${size}^" -gravity center -extent "${size}x${size}" "android/app/src/main/res/$folder/ic_launcher_round.png"
+              convert enamlimachklist.png -resize "${size}x${size}^" -gravity center -extent "${size}x${size}" "android/app/src/main/res/$folder/ic_launcher_foreground.png"
             done
           else
             echo "File enamlimachklist.png tidak ditemukan di root repository, menggunakan icon default."
           fi
-          
+
       - name: Setup Auto-Start on Boot (BootReceiver & AndroidManifest)
         run: |
           PKG_DIR="android/app/src/main/java/id/sch/smpn65bandung/absentap"
