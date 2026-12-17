@@ -45,12 +45,11 @@ jobs:
           else
             echo "File enamlimachklist.png tidak ditemukan di root repository, menggunakan icon default."
           fi
-
+          
       - name: Setup Auto-Start on Boot (BootReceiver & AndroidManifest)
         run: |
           PKG_DIR="android/app/src/main/java/id/sch/smpn65bandung/absentap"
           mkdir -p "$PKG_DIR"
-
           cat << 'EOF' > "$PKG_DIR/BootReceiver.java"
           package id.sch.smpn65bandung.absentap;
 
@@ -72,31 +71,30 @@ jobs:
           }
           EOF
 
-          python3 - << 'PYEOF'
-          manifest_path = "android/app/src/main/AndroidManifest.xml"
-          with open(manifest_path, "r", encoding="utf-8") as f:
-              content = f.read()
-
-          perm = '    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />\n'
-          if "RECEIVE_BOOT_COMPLETED" not in content:
-              content = content.replace("<application", perm + "    <application", 1)
-
-          receiver = '''        <receiver
-                      android:name=".BootReceiver"
-                      android:enabled="true"
-                      android:exported="true">
-                      <intent-filter>
-                          <action android:name="android.intent.action.BOOT_COMPLETED" />
-                          <action android:name="android.intent.action.QUICKBOOT_POWERON" />
-                      </intent-filter>
-                  </receiver>
-          '''
-          if ".BootReceiver" not in content:
-              content = content.replace("</application>", receiver + "    </application>", 1)
-
-          with open(manifest_path, "w", encoding="utf-8") as f:
-              f.write(content)
-          PYEOF
+          node -e '
+          const fs = require("fs");
+          const p = "android/app/src/main/AndroidManifest.xml";
+          let xml = fs.readFileSync(p, "utf8");
+          const perm = "<uses-permission android:name=\"android.permission.RECEIVE_BOOT_COMPLETED\" />";
+          if (!xml.includes("RECEIVE_BOOT_COMPLETED")) {
+            xml = xml.replace("<application", perm + "\n\n    <application");
+          }
+          const recv = [
+            "        <receiver",
+            "            android:name=\".BootReceiver\"",
+            "            android:enabled=\"true\"",
+            "            android:exported=\"true\">",
+            "            <intent-filter>",
+            "                <action android:name=\"android.intent.action.BOOT_COMPLETED\" />",
+            "                <action android:name=\"android.intent.action.QUICKBOOT_POWERON\" />",
+            "            </intent-filter>",
+            "        </receiver>"
+          ].join("\n");
+          if (!xml.includes(".BootReceiver")) {
+            xml = xml.replace("</application>", recv + "\n    </application>");
+          }
+          fs.writeFileSync(p, xml, "utf8");
+          '
 
       - name: Build Debug APK
         working-directory: android
