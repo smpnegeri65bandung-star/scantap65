@@ -16,7 +16,7 @@
     .clock { font-size: 3rem; font-weight: 800; color: #67e8f9; margin: 6px 0; }
     #rfidInput {
       width: 100%; max-width: 480px; padding: 16px;
-      font-size: 1.3rem; text-align: center; letter-spacing: 3px;
+      font-size: 1.35rem; text-align: center; letter-spacing: 3px;
       background: #051218; border: 2px solid #06b6d4;
       border-radius: 12px; color: #fff; outline: none;
     }
@@ -31,7 +31,7 @@
     #banner.err { background: rgba(239,68,68,0.2); border-color: #ef4444; }
     #bTitle { font-size: 1.7rem; font-weight: 800; margin-bottom: 6px; }
     #bMsg { font-size: 1rem; color: #e2e8f0; }
-    .dev { font-size: 0.78rem; color: #94a3b8; }
+    .dev { font-size: 0.85rem; color: #94a3b8; }
     .dev strong { color: #67e8f9; user-select: all; }
   </style>
 </head>
@@ -39,7 +39,7 @@
   <div>
     <h1>ABSEN TAP 65 - SMPN 65 BANDUNG</h1>
     <div id="clock" class="clock">00:00:00</div>
-    <div id="date" style="color:#94a3b8; font-size:0.9rem;"></div>
+    <div id="date" style="color:#94a3b8; font-size:0.9rem;">Memuat tanggal...</div>
   </div>
 
   <input type="text" id="rfidInput" placeholder="Menunggu Tap Kartu..." autocomplete="off" autofocus>
@@ -50,57 +50,68 @@
   </div>
 
   <div class="dev">
-    ID Perangkat: <strong id="devId"></strong>
+    ID Perangkat: <strong id="devId">Memuat...</strong>
   </div>
 
   <script>
-    const API_URL = 'https://script.google.com/macros/s/AKfycbwZMLD2RRABhuRb5p4ojHUx5IWTumF4C-_Y8W3SJxPVSS0H9o20wXlWNZeQHypnNESE/exec; // Ganti dengan URL /exec Apps Script
+    const API_URL = 'MASUKKAN_URL_WEB_APP_ANDA';
 
-    let DEVICE_ID = localStorage.getItem('ABSEN_TAP_65_DEVICE_ID');
-    if (!DEVICE_ID) {
-      DEVICE_ID = 'APK-' + Math.random().toString(36).substring(2, 8).toUpperCase();
-      localStorage.setItem('ABSEN_TAP_65_DEVICE_ID', DEVICE_ID);
+    let DEVICE_ID = '';
+    try {
+      DEVICE_ID = localStorage.getItem('ABSEN_TAP_65_DEVICE_ID') || '';
+      if (!DEVICE_ID) {
+        DEVICE_ID = 'APK-' + Math.random().toString(36).substring(2, 8).toUpperCase();
+        localStorage.setItem('ABSEN_TAP_65_DEVICE_ID', DEVICE_ID);
+      }
+    } catch (e) {
+      DEVICE_ID = 'APK-DEFAULT';
     }
     document.getElementById('devId').textContent = DEVICE_ID;
 
     let audioCtx = null;
     function playTone(freq, ms, delay = 0) {
       setTimeout(() => {
-        if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
-        if (audioCtx.state === 'suspended') audioCtx.resume();
-        const osc = audioCtx.createOscillator();
-        const gain = audioCtx.createGain();
-        osc.type = 'square';
-        osc.frequency.value = freq;
-        gain.gain.value = 0.25;
-        osc.connect(gain); gain.connect(audioCtx.destination);
-        osc.start(); setTimeout(() => osc.stop(), ms);
+        try {
+          if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+          if (audioCtx.state === 'suspended') audioCtx.resume();
+          const osc = audioCtx.createOscillator();
+          const gain = audioCtx.createGain();
+          osc.type = 'square';
+          osc.frequency.value = freq;
+          gain.gain.value = 0.25;
+          osc.connect(gain);
+          gain.connect(audioCtx.destination);
+          osc.start();
+          setTimeout(() => osc.stop(), ms);
+        } catch (e) {}
       }, delay);
     }
+
     function buzzer(type) {
       if (type === 'SHORT_1') playTone(1800, 180, 0);
       else if (type === 'SHORT_2') { playTone(1400, 160, 0); playTone(1400, 160, 240); }
       else playTone(550, 900, 0);
     }
 
-    setInterval(() => {
+    function updateClock() {
       const now = new Date();
       document.getElementById('clock').textContent = now.toLocaleTimeString('id-ID', { hour12: false });
-      document.getElementById('date').textContent = now.toLocaleDateString('id-ID', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
-    }, 1000);
+      document.getElementById('date').textContent = now.toLocaleDateString('id-ID', {
+        weekday: 'long', day: 'numeric', month: 'long', year: 'numeric'
+      });
+    }
+    updateClock();
+    setInterval(updateClock, 1000);
 
     const input = document.getElementById('rfidInput');
-    const keepFocus = () => { if (!input.disabled) input.focus(); };
+    function keepFocus() {
+      if (!input.disabled) input.focus();
+    }
     document.addEventListener('click', keepFocus);
-    window.addEventListener('load', () => setTimeout(keepFocus, 300));
+    window.addEventListener('load', () => setTimeout(keepFocus, 250));
+    keepFocus();
 
-    input.addEventListener('keydown', async (e) => {
-      if (e.key !== 'Enter') return;
-      e.preventDefault();
-      const uid = input.value.trim();
-      input.value = '';
-      if (!uid) return;
-
+    async function submitUid(uid) {
       const banner = document.getElementById('banner');
       const bTitle = document.getElementById('bTitle');
       const bMsg = document.getElementById('bMsg');
@@ -112,14 +123,21 @@
       input.disabled = true;
 
       try {
+        const formBody = new URLSearchParams();
+        formBody.append('uid', uid);
+        formBody.append('deviceId', DEVICE_ID);
+
         const res = await fetch(API_URL, {
           method: 'POST',
-          headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-          body: JSON.stringify({ uid, deviceId: DEVICE_ID })
+          redirect: 'follow',
+          body: formBody
         });
-        const data = await res.json();
-        buzzer(data.buzzer);
 
+        if (!res.ok) throw new Error('HTTP ' + res.status);
+        const text = await res.text();
+        const data = JSON.parse(text);
+
+        buzzer(data.buzzer);
         const ok = (data.status === 'SUCCESS_IN' || data.status === 'SUCCESS_OUT');
         banner.className = ok ? (data.title === 'TERLAMBAT' ? 'late' : 'ok') : 'err';
         bTitle.style.color = ok ? (data.title === 'TERLAMBAT' ? '#fbbf24' : '#34d399') : '#f87171';
@@ -130,10 +148,19 @@
         banner.className = 'err';
         bTitle.style.color = '#f87171';
         bTitle.textContent = 'GANGGUAN KONEKSI';
-        bMsg.textContent = 'Periksa jaringan internet perangkat.';
+        bMsg.textContent = 'Gagal terhubung ke server (' + (err.message || 'cek jaringan/URL') + ').';
       } finally {
+        input.value = '';
         input.disabled = false;
         keepFocus();
+      }
+    }
+
+    input.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') {
+        e.preventDefault();
+        const uid = input.value.trim();
+        if (uid) submitUid(uid);
       }
     });
   </script>
